@@ -1,360 +1,159 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Fretboard } from "@moonwave99/fretboard.js";
-import Accordion from "./components/Accordion"; // Accordionコンポーネントをインポート
+import React, { useEffect, useState } from "react";
+import Accordion from "./components/Accordion";
+import GuitarFretboard from "./components/GuitarFretboard";
+import ChordToneDisplay, { ScaleNoteDisplayData } from "./components/ChordToneDisplay";
+import { getScaleNotes, Note } from "./utils/musicTheory";
 
-// コードのインターバル定義の型
-interface ChordIntervals {
-  [key: string]: string[];
-}
+const seventhChordTypes = { Maj7: "Maj7", "7": "7", m7: "m7", m7b5: "m7b5" };
+const triadChordTypes = { Maj: "Maj", m: "m", dim: "dim" };
+const allNotes = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const intervalMap: {[key:number]: string} = {0: "1", 1: "b2", 2: "2", 3: "b3", 4: "3", 5: "4", 6: "b5", 7: "5", 8: "#5", 9: "6", 10: "b7", 11: "7"};
+
+const getChordNotes = (root: string, type: string, mode: 'triads' | 'sevenths') => {
+    const seventhIntervals: { [key: string]: number[] } = { Maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], "7": [0, 4, 7, 10], m7b5: [0, 3, 6, 10] };
+    const triadIntervals: { [key: string]: number[] } = { Maj: [0, 4, 7], m: [0, 3, 7], dim: [0, 3, 6] };
+    const intervals = mode === 'sevenths' ? seventhIntervals[type] : triadIntervals[type];
+    if (!intervals) return { notes: [], halfsteps: [] };
+    const rootIndex = allNotes.indexOf(root);
+    if (rootIndex === -1) return { notes: [], halfsteps: [] };
+    return {
+        notes: intervals.map(i => allNotes[(rootIndex + i) % 12]),
+        halfsteps: intervals
+    };
+};
 
 export default function ScaleAndChords() {
-  // フレットボードの描画用のref
-  const fretboardRef = useRef<HTMLElement>(null);
-  // スケール関連のstate（ローカルストレージから初期値を読み込む）
   const [scaleRoot, setScaleRoot] = useState(() => localStorage.getItem("scaleAndChordsScaleRoot") || "C");
   const [scaleType, setScaleType] = useState(() => localStorage.getItem("scaleAndChordsScaleType") || "ionian");
-  // 選択されたコード進行のstate（ローカルストレージから初期値を読み込む）
-  const [firstBar, setFirstBar] = useState(() => {
-    const storedFirstBarRoot = localStorage.getItem("scaleAndChordsFirstBarRoot") || "G";
-    const storedFirstBarChord = localStorage.getItem("scaleAndChordsFirstBarChord") || "7";
-    return { root: storedFirstBarRoot, chord: storedFirstBarChord };
-  });
-  const [secondBar, setSecondBar] = useState(() => {
-    const storedSecondBarRoot = localStorage.getItem("scaleAndChordsSecondBarRoot") || "C";
-    const storedSecondBarChord = localStorage.getItem("scaleAndChordsSecondBarChord") || "Maj7";
-    return { root: storedSecondBarRoot, chord: storedSecondBarChord };
-  });
-  // コードの表示状態を管理するstate
+  const [chordMode, setChordMode] = useState<'triads' | 'sevenths'>(() => (localStorage.getItem("scaleAndChordsChordMode") as 'triads' | 'sevenths') || "sevenths");
+  const [firstBar, setFirstBar] = useState(() => ({ root: localStorage.getItem("scaleAndChordsFirstBarRoot") || "G", chord: localStorage.getItem("scaleAndChordsFirstBarChord") || "7" }));
+  const [secondBar, setSecondBar] = useState(() => ({ root: localStorage.getItem("scaleAndChordsSecondBarRoot") || "C", chord: localStorage.getItem("scaleAndChordsSecondBarChord") || "Maj7" }));
   const [visibleCode, setVisibleCode] = useState<'first' | 'second' | 'both'>('both');
-  // 選択状態の画面表示用のstate（不要になる可能性あり、一旦残します）
-  /*
-  const [selectedValues, setSelectedValues] = useState({
-    root: "C",
-    chord: "Maj7",
-  });
-  */
+  const [displayMode, setDisplayMode] = useState<"note" | "degree" | "noteAndDegree">(() => (localStorage.getItem("scaleAndChordsDisplayMode") as "note" | "degree" | "noteAndDegree") || "noteAndDegree");
+  const [chordToneData, setChordToneData] = useState<ScaleNoteDisplayData[]>([]);
 
-  // スケール関連のstateをローカルストレージに保存
+  // Save states to local storage
+  useEffect(() => { localStorage.setItem("scaleAndChordsScaleRoot", scaleRoot); }, [scaleRoot]);
+  useEffect(() => { localStorage.setItem("scaleAndChordsScaleType", scaleType); }, [scaleType]);
+  useEffect(() => { localStorage.setItem("scaleAndChordsChordMode", chordMode); }, [chordMode]);
+  useEffect(() => { localStorage.setItem("scaleAndChordsFirstBarRoot", firstBar.root); localStorage.setItem("scaleAndChordsFirstBarChord", firstBar.chord); }, [firstBar]);
+  useEffect(() => { localStorage.setItem("scaleAndChordsSecondBarRoot", secondBar.root); localStorage.setItem("scaleAndChordsSecondBarChord", secondBar.chord); }, [secondBar]);
+  useEffect(() => { localStorage.setItem("scaleAndChordsDisplayMode", displayMode); }, [displayMode]);
+
+  // Adjust chord selection when mode changes
   useEffect(() => {
-    localStorage.setItem("scaleAndChordsScaleRoot", scaleRoot);
-  }, [scaleRoot]);
+    const currentChords = chordMode === 'sevenths' ? seventhChordTypes : triadChordTypes;
+    if (!Object.keys(currentChords).includes(firstBar.chord)) setFirstBar(prev => ({ ...prev, chord: Object.keys(currentChords)[0] }));
+    if (!Object.keys(currentChords).includes(secondBar.chord)) setSecondBar(prev => ({ ...prev, chord: Object.keys(currentChords)[0] }));
+  }, [chordMode, firstBar.chord, secondBar.chord]);
 
+  // Calculate data for ChordToneDisplay
   useEffect(() => {
-    localStorage.setItem("scaleAndChordsScaleType", scaleType);
-  }, [scaleType]);
+    const scaleNotesWithIntervals = getScaleNotes(scaleRoot, scaleType);
+    
+    const { notes: firstChordNotes, halfsteps: firstChordHalfsteps } = getChordNotes(firstBar.root, firstBar.chord, chordMode);
+    const { notes: secondChordNotes, halfsteps: secondChordHalfsteps } = getChordNotes(secondBar.root, secondBar.chord, chordMode);
 
-  // コード進行のstateをローカルストレージに保存
-  useEffect(() => {
-    localStorage.setItem("scaleAndChordsFirstBarRoot", firstBar.root);
-  }, [firstBar.root]);
+    const getRelDeg = (halfstep: number) => intervalMap[halfstep] || '';
 
-  useEffect(() => {
-    localStorage.setItem("scaleAndChordsFirstBarChord", firstBar.chord);
-  }, [firstBar.chord]);
+    const data = scaleNotesWithIntervals.map(scaleNote => {
+      const isInFirst = firstChordNotes.includes(scaleNote.note);
+      const isInSecond = secondChordNotes.includes(scaleNote.note);
+      
+      let color = '#f3f4f6'; // Neutral
+      let chord1Relative: string | undefined = undefined;
+      let chord2Relative: string | undefined = undefined;
 
-  useEffect(() => {
-    localStorage.setItem("scaleAndChordsSecondBarRoot", secondBar.root);
-  }, [secondBar.root]);
-
-  useEffect(() => {
-    localStorage.setItem("scaleAndChordsSecondBarChord", secondBar.chord);
-  }, [secondBar.chord]);
-
-  /*
-  useEffect(() => {
-    setSelectedValues({ root: `${firstBar.root}${firstBar.chord}`, chord: `${secondBar.root}${secondBar.chord}` });
-  }, [firstBar, secondBar]);
-  */
-
-  // コードの構成音を特定する関数
-  const getChordTones = (root: string, chordType: string): string[] => {
-    const notes = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
-    const intervals: ChordIntervals = {
-      Maj7: ["1P", "3M", "5P", "7M"],
-      m7: ["1P", "3m", "5P", "7m"],
-      7: ["1P", "3M", "5P", "7m"],
-      m7b5: ["1P", "3m", "5b", "7m"],
-    };
-
-    const rootIndex = notes.indexOf(root);
-    const chordIntervals = intervals[chordType];
-
-    if (!chordIntervals) {
-      return []; // コードタイプが存在しない場合は空の配列を返す
-    }
-
-    return chordIntervals.map((interval: string) => {
-      const degree = interval.slice(0, interval.length - 1);
-      const alteration = interval.slice(interval.length - 1);
-      let noteIndexOffset = 0;
-
-      switch (degree) {
-        case "1": noteIndexOffset = 0; break;
-        case "2": noteIndexOffset = 2; break;
-        case "3": noteIndexOffset = 4; break;
-        case "4": noteIndexOffset = 5; break;
-        case "5": noteIndexOffset = 7; break;
-        case "6": noteIndexOffset = 9; break;
-        case "7": noteIndexOffset = 11; break;
+      if (isInFirst) {
+        chord1Relative = getRelDeg(firstChordHalfsteps[firstChordNotes.indexOf(scaleNote.note)]);
+      }
+      if (isInSecond) {
+        chord2Relative = getRelDeg(secondChordHalfsteps[secondChordNotes.indexOf(scaleNote.note)]);
       }
 
-      let adjustedIndex = (rootIndex + noteIndexOffset) % 12;
-      if (adjustedIndex < 0) {
-        adjustedIndex += 12;
+      if (isInFirst && isInSecond) {
+        color = '#c084fc'; // Purple
+      } else if (isInFirst) {
+        color = '#fca5a5'; // Red
+      } else if (isInSecond) {
+        color = '#93c5fd'; // Blue
       }
-      let note = notes[adjustedIndex];
 
-      switch (alteration) {
-        case "b":
-          note = notes[(adjustedIndex - 1 + 12) % 12];
-          break;
-        case "#":
-          note = notes[(adjustedIndex + 1) % 12];
-          break;
-        case "m": // 短3度、短7度に対応
-          if (degree === "3") {
-            note = notes[(adjustedIndex - 1 + 12) % 12];
-          } else if (degree === "7") {
-            note = notes[(adjustedIndex - 1 + 12) % 12];
-          }
-          break;
-        case "M": // 長3度、長7度に対応
-          break;
-        case "P": // Perfect
-          break;
-      }
-      return note;
+      return {
+        absoluteNote: scaleNote.note,
+        keyRelative: scaleNote.interval,
+        chord1Relative,
+        chord2Relative,
+        color,
+      };
     });
-  };
 
-  useEffect(() => {
-    if (fretboardRef.current) {
-      fretboardRef.current.innerHTML = "";
+    setChordToneData(data);
 
-      const fretboard = new Fretboard({
-        el: fretboardRef.current,
-        dotSize: 28,
-        highlightFill: "whitesmoke",
-        width: 960,
-      });
+  }, [scaleRoot, scaleType, firstBar, secondBar, chordMode]);
 
-      // スケールを描画
-      fretboard.renderScale({
-        root: scaleRoot,
-        type: scaleType,
-      });
 
-      fretboard.style({
-        text: ({ interval, note }: { interval: any; note: any }) =>
-          interval + "/" + note,
-        fontSize: 10,
-      });
-
-      // コードトーンを描画
-      const firstBarChordTones = getChordTones(firstBar.root, firstBar.chord);
-      const secondBarChordTones = getChordTones(secondBar.root, secondBar.chord);
-      console.log("firstChord : " + firstBarChordTones);
-      console.log("secondChord : " + secondBarChordTones);
-
-      // 1小節目のコードトーンを赤色で表示
-      if (visibleCode === 'first' || visibleCode === 'both') {
-        firstBarChordTones.forEach((note: string) => {
-          fretboard.style({
-            filter: { note: note },
-            fill: "#fca5a5", // ソフトな赤
-          });
-        });
-      }
-
-      // 2小節目のコードトーンを青色で表示
-      if (visibleCode === 'second' || visibleCode === 'both') {
-        secondBarChordTones.forEach((note: string) => {
-          fretboard.style({
-            filter: { note: note },
-            fill: "#93c5fd", // ソフトな青
-          });
-        });
-      }
-
-      // 重複するコードトーンを特定し、紫色で表示
-      if (visibleCode === 'both') {
-        const overlappingNotes = firstBarChordTones.filter(note => secondBarChordTones.includes(note));
-        overlappingNotes.forEach((note: string) => {
-          fretboard.style({
-            filter: { note: note },
-            fill: "#c084fc", // ソフトな紫
-          });
-        });
-      }
-
-      console.log("rendered");
-    }
-  }, [scaleRoot, scaleType, firstBar, secondBar, visibleCode]);
-
-  // スケール関連のハンドラー
-  const handleScaleRootChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setScaleRoot(event.target.value);
-  };
-
-  const handleScaleTypeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setScaleType(event.target.value);
-  };
-
-  // 1小節目のルート音が変更されたときキックされる関数
-  const handleFirstBarRootChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setFirstBar((prev) => ({ ...prev, root: event.target.value }));
-  };
-
-  // 1小節目のコードが変更されたときキックされる関数
-  const handleFirstBarChordChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setFirstBar((prev) => ({ ...prev, chord: event.target.value }));
-  };
-
-  // 2小節目のルート音が変更されたときキックされる関数
-  const handleSecondBarRootChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSecondBar((prev) => ({ ...prev, root: event.target.value }));
-  };
-
-  // 2小節目のコードが変更されたときキックされる関数
-  const handleSecondBarChordChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSecondBar((prev) => ({ ...prev, chord: event.target.value }));
-  };
+  const chordOptions = chordMode === 'sevenths' ? seventhChordTypes : triadChordTypes;
 
   return (
     <>
       <div className="flex justify-center items-start mt-4 w-full max-w-screen-md mx-auto">
         <div className="w-full">
-
-          <div className="text-center">
-            <span>Scale: {scaleRoot} {scaleType}</span>
-          </div>
-
-          {/* コード表示切り替えボタン */}
+          <div className="text-center"><span>Scale: {scaleRoot} {scaleType}</span></div>
           <div className="flex justify-center mt-2">
-            <button
-              className={`mx-2 px-2 py-1 rounded-md min-w-[80px] ${visibleCode === 'first' ? 'bg-red-300' : 'bg-gray-100 hover:bg-red-200'}`}
-              onClick={() => setVisibleCode('first')}
-            >
-              {firstBar.root}{firstBar.chord.replace(/_/g, "")}
-            </button>
-            <button
-              className={`mx-2 px-2 py-1 rounded-md min-w-[80px] ${visibleCode === 'second' ? 'bg-blue-300' : 'bg-gray-100 hover:bg-blue-200'}`}
-              onClick={() => setVisibleCode('second')}
-            >
-              {secondBar.root}{secondBar.chord.replace(/_/g, "")}
-            </button>
-            <button
-              className={`mx-2 px-2 py-1 rounded-md ${visibleCode === 'both' ? 'bg-purple-300' : 'bg-gray-100 hover:bg-purple-200'}`}
-              onClick={() => setVisibleCode('both')}
-            >
-              Both Chords
-            </button>
+            <button className={`mx-2 px-2 py-1 rounded-md min-w-[80px] ${visibleCode === 'first' ? 'bg-red-300' : 'bg-gray-100 hover:bg-red-200'}`} onClick={() => setVisibleCode('first')}>{firstBar.root}{firstBar.chord}</button>
+            <button className={`mx-2 px-2 py-1 rounded-md min-w-[80px] ${visibleCode === 'second' ? 'bg-blue-300' : 'bg-gray-100 hover:bg-blue-200'}`} onClick={() => setVisibleCode('second')}>{secondBar.root}{secondBar.chord}</button>
+            <button className={`mx-2 px-2 py-1 rounded-md ${visibleCode === 'both' ? 'bg-purple-300' : 'bg-gray-100 hover:bg-purple-200'}`} onClick={() => setVisibleCode('both')}>Both Chords</button>
           </div>
-          <div className="overflow-x-auto">
-            <figure ref={fretboardRef} className="flex-none"></figure>
-          </div>
+          <GuitarFretboard scaleRoot={scaleRoot} scaleType={scaleType} chord1={{ root: firstBar.root, type: firstBar.chord }} chord2={{ root: secondBar.root, type: secondBar.chord }} visibleChords={visibleCode} displayMode={displayMode} isDiatonic={false} chordMode={chordMode} />
+          <ChordToneDisplay data={chordToneData} />
           <Accordion title="Settings">
-            <div>
-              <div className="mb-4">
-                <label className="mr-2">Scale Root:</label>
-                <select
-                  value={scaleRoot}
-                  onChange={handleScaleRootChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="C">C</option>
-                  <option value="Db">Db/C#</option>
-                  <option value="D">D</option>
-                  <option value="Eb">Eb/D#</option>
-                  <option value="E">E</option>
-                  <option value="F">F</option>
-                  <option value="Gb">Gb/F#</option>
-                  <option value="G">G</option>
-                  <option value="Ab">Ab/G#</option>
-                  <option value="A">A</option>
-                  <option value="Bb">Bb/A#</option>
-                  <option value="B">B</option>
-                </select>
-                <label className="mx-2">Scale Type:</label>
-                <select
-                  value={scaleType}
-                  onChange={handleScaleTypeChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="ionian">Major (Ionian)</option>
-                  <option value="dorian">Dorian</option>
-                  <option value="phrygian">Phrygian</option>
-                  <option value="lydian">Lydian</option>
-                  <option value="mixolydian">Mixolydian</option>
-                  <option value="aeolian">Minor (Aeolian)</option>
-                  <option value="locrian">Locrian</option>
-                </select>
-              </div>
-
-              <div className="mb-4">
-                <label className="mr-2">1st Bar Root:</label>
-                <select
-                  value={firstBar.root}
-                  onChange={handleFirstBarRootChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="C">C</option>
-                  <option value="Db">Db/C#</option>
-                  <option value="D">D</option>
-                  <option value="Eb">Eb/D#</option>
-                  <option value="E">E</option>
-                  <option value="F">F</option>
-                  <option value="Gb">Gb/F#</option>
-                  <option value="G">G</option>
-                  <option value="Ab">Ab/G#</option>
-                  <option value="A">A</option>
-                  <option value="Bb">Bb/A#</option>
-                  <option value="B">B</option>
-                </select>
-                <label className="mx-2">Chord:</label>
-                <select
-                  value={firstBar.chord}
-                  onChange={handleFirstBarChordChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="Maj7">Maj7</option>
-                  <option value="7">7</option>
-                  <option value="m7">m7</option>
-                  <option value="m7b5">m7b5</option>
-                </select>
-              </div>
-
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="mr-2">2nd Bar Root:</label>
-                <select
-                  value={secondBar.root}
-                  onChange={handleSecondBarRootChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="C">C</option>
-                  <option value="Db">Db/C#</option>
-                  <option value="D">D</option>
-                  <option value="Eb">Eb/D#</option>
-                  <option value="E">E</option>
-                  <option value="F">F</option>
-                  <option value="Gb">Gb/F#</option>
-                  <option value="G">G</option>
-                  <option value="Ab">Ab/G#</option>
-                  <option value="A">A</option>
-                  <option value="Bb">Bb/A#</option>
-                  <option value="B">B</option>
+                <label className="mr-2">Display:</label>
+                <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as any)} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                  <option value="noteAndDegree">Degree/Note</option><option value="note">Note</option><option value="degree">Degree</option>
                 </select>
-                <label className="mx-2">Chord:</label>
-                <select
-                  value={secondBar.chord}
-                  onChange={handleSecondBarChordChange}
-                  className="text-gray-800 rounded-md border border-gray-500 focus:outline-none"
-                >
-                  <option value="Maj7">Maj7</option>
-                  <option value="7">7</option>
-                  <option value="m7">m7</option>
-                  <option value="m7b5">m7b5</option>
+              </div>
+              <div>
+                <label className="mr-2">Voicing:</label>
+                <select value={chordMode} onChange={(e) => setChordMode(e.target.value as any)} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                  <option value="sevenths">7th Chords</option><option value="triads">Triads</option>
                 </select>
+              </div>
+              <div>
+                <label className="mr-2">Scale Root:</label>
+                <select value={scaleRoot} onChange={(e) => setScaleRoot(e.target.value)} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                  <option value="C">C</option><option value="Db">Db/C#</option><option value="D">D</option><option value="Eb">Eb/D#</option><option value="E">E</option><option value="F">F</option><option value="Gb">Gb/F#</option><option value="G">G</option><option value="Ab">Ab/G#</option><option value="A">A</option><option value="Bb">Bb/A#</option><option value="B">B</option>
+                </select>
+              </div>
+              <div>
+                <label className="mr-2">Scale Type:</label>
+                <select value={scaleType} onChange={(e) => setScaleType(e.target.value)} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                  <option value="ionian">Major (Ionian)</option><option value="dorian">Dorian</option><option value="phrygian">Phrygian</option><option value="lydian">Lydian</option><option value="mixolydian">Mixolydian</option><option value="aeolian">Minor (Aeolian)</option><option value="locrian">Locrian</option>
+                </select>
+              </div>
+              <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="mr-2">1st Bar Root:</label>
+                  <select value={firstBar.root} onChange={(e) => setFirstBar(prev => ({...prev, root: e.target.value}))} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                    <option value="C">C</option><option value="Db">Db/C#</option><option value="D">D</option><option value="Eb">Eb/D#</option><option value="E">E</option><option value="F">F</option><option value="Gb">Gb/F#</option><option value="G">G</option><option value="Ab">Ab/G#</option><option value="A">A</option><option value="Bb">Bb/A#</option><option value="B">B</option>
+                  </select>
+                  <label className="mx-2">Chord:</label>
+                  <select value={firstBar.chord} onChange={(e) => setFirstBar(prev => ({...prev, chord: e.target.value}))} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                    {Object.entries(chordOptions).map(([value, label]) => (<option key={value} value={value}>{label}</option>))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mr-2">2nd Bar Root:</label>
+                  <select value={secondBar.root} onChange={(e) => setSecondBar(prev => ({...prev, root: e.target.value}))} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                    <option value="C">C</option><option value="Db">Db/C#</option><option value="D">D</option><option value="Eb">Eb/D#</option><option value="E">E</option><option value="F">F</option><option value="Gb">Gb/F#</option><option value="G">G</option><option value="Ab">Ab/G#</option><option value="A">A</option><option value="Bb">Bb/A#</option><option value="B">B</option>
+                  </select>
+                  <label className="mx-2">Chord:</label>
+                  <select value={secondBar.chord} onChange={(e) => setSecondBar(prev => ({...prev, chord: e.target.value}))} className="text-gray-800 rounded-md border border-gray-500 focus:outline-none">
+                    {Object.entries(chordOptions).map(([value, label]) => (<option key={value} value={value}>{label}</option>))}
+                  </select>
+                </div>
               </div>
             </div>
           </Accordion>
