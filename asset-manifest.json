@@ -1,0 +1,15 @@
+{
+  "files": {
+    "main.css": "/music_support/static/css/main.2f1564ef.css",
+    "main.js": "/music_support/static/js/main.7d716a8d.js",
+    "static/js/453.ae452d38.chunk.js": "/music_support/static/js/453.ae452d38.chunk.js",
+    "index.html": "/music_support/index.html",
+    "main.2f1564ef.css.map": "/music_support/static/css/main.2f1564ef.css.map",
+    "main.7d716a8d.js.map": "/music_support/static/js/main.7d716a8d.js.map",
+    "453.ae452d38.chunk.js.map": "/music_support/static/js/453.ae452d38.chunk.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.2f1564ef.css",
+    "static/js/main.7d716a8d.js"
+  ]
+}
