@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import Accordion from "./components/Accordion";
 import GuitarFretboard from "./components/GuitarFretboard";
 import ChordToneDisplay, { ScaleNoteDisplayData } from "./components/ChordToneDisplay";
-import { getScaleNotes, Note } from "./utils/musicTheory";
+import { getScaleNotes } from "./utils/musicTheory";
 
 const seventhChordTypes = { Maj7: "Maj7", "7": "7", m7: "m7", m7b5: "m7b5" };
 const triadChordTypes = { Maj: "Maj", m: "m", dim: "dim" };

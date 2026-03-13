@@ -1,7 +1,7 @@
 {
   "name": "maj-scale-chord-tones",
   "version": "0.1.0",
-  "homepage": "https://forester3003.github.io/maj-scale-chord-tones/",
+  "homepage": "https://Bar0919.github.io/music_support/",
   "private": true,
   "dependencies": {
     "@moonwave99/fretboard.js": "^0.2.13",

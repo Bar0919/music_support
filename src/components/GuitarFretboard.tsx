@@ -7,10 +7,7 @@ interface Chord {
   type: string;
 }
 
-// Type for chord interval definitions
-interface ChordIntervals {
-  [key: string]: number[];
-}
+
 
 interface GuitarFretboardProps {
   scaleRoot: string;
